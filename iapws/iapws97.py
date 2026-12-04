@@ -3919,7 +3919,7 @@ class IAPWS97(_fase):
         fase.Z = self.P * fase.v / R * 1000 / self.T
         fase.alfav = estado["alfav"]
         fase.kappa = estado["kappa"]
-        fase.kappas = -1 / fase.v * self.derivative("v", "P", "s", fase)
+        fase.kappas = fase.kappa/fase.cp_cv
 
         # deriv_G combines kJ with m³, so pressure derivatives are
         # numerically per kPa. Convert to the documented per-MPa units.

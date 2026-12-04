@@ -899,6 +899,17 @@ class Test(unittest.TestCase):
             self.assertAlmostEqual(fluid.joule, joule, places=10)
             self.assertAlmostEqual(fluid.deltat, deltat, places=10)
 
+    def test_IAPWS97_isentropic_compressibility(self):
+        """kappas follows the identity kappa_s = kappa_T*cv/cp."""
+        states = ((300, 3, 1), (700, 1, 2),
+                  (650, 25, 3), (1500, 0.5, 5))
+        for T, P, region in states:
+            fluid = IAPWS97(T=T, P=P)
+            kappas = fluid.kappa*fluid.cv/fluid.cp
+
+            self.assertEqual(fluid.region, region)
+            self.assertAlmostEqual(fluid.kappas/kappas, 1, places=10)
+
     def test_IAPWS97_custom(self):
         """Cycle input parameter from selected point for IAPWS97"""
         # Region 1
