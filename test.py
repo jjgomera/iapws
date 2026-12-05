@@ -477,6 +477,37 @@ class Test(unittest.TestCase):
         self.assertRaises(NotImplementedError, _Supercooled, *(200, 100))
         self.assertRaises(NotImplementedError, _Supercooled, *(180, 300))
 
+    def test_supercooled_energy_potentials(self):
+        """Thermodynamic consistency of g, h, u, and a in _Supercooled."""
+        dT = 1e-3
+        dP = 1e-3
+        for T, P in ((273.15, 0.101325), (250, 200), (200, 400), (250, 400)):
+            state = _Supercooled(T, P)
+            pv_kJ = 1000 * P / state["rho"]
+            self.assertAlmostEqual(
+                state["h"] - state["g"], T * state["s"], places=9)
+            self.assertAlmostEqual(
+                state["h"] - state["u"], pv_kJ, places=9)
+            self.assertAlmostEqual(
+                state["g"] - state["a"], pv_kJ, places=9)
+
+            t_hi = _Supercooled(T + dT, P)
+            t_lo = _Supercooled(T - dT, P)
+            p_hi = _Supercooled(T, P + dP)
+            p_lo = _Supercooled(T, P - dP)
+            dg_dT = (t_hi["g"] - t_lo["g"]) / (2 * dT)
+            dg_dP = (p_hi["g"] - p_lo["g"]) / (2 * dP)
+            dh_dT = (t_hi["h"] - t_lo["h"]) / (2 * dT)
+            self.assertAlmostEqual(-dg_dT / state["s"], 1.0, places=5)
+            self.assertAlmostEqual(dg_dP / (1000 / state["rho"]), 1.0, places=5)
+            self.assertAlmostEqual(dh_dT / state["cp"], 1.0, places=5)
+
+        for T, P in ((290, 100), (300, 400)):
+            sc = _Supercooled(T, P)
+            ref = IAPWS95(T=T, P=P)
+            self.assertAlmostEqual(sc["h"], ref.h, delta=0.2)
+            self.assertAlmostEqual(sc["u"], ref.u, delta=0.2)
+
     def test_auxiliarySaturation(self):
         """Table 1 pag 7"""
         fluid = IAPWS95()
