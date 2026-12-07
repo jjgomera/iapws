@@ -18,7 +18,7 @@ include:
 
 
 from __future__ import division
-from numpy import exp, log, pi
+from numpy import errstate, exp, isfinite, log, pi
 try:
     from numpy import atan
 except ImportError:
@@ -29,7 +29,7 @@ import warnings
 from scipy.optimize import fsolve
 
 from ._iapws import M as MW
-from ._iapws import _Ice
+from ._iapws import _Ice, _Melting_Pressure, _Sublimation_Pressure
 from ._utils import deriv_G
 from .iapws95 import MEoS, IAPWS95, mainClassDoc
 
@@ -771,37 +771,95 @@ class HumidAir(object):
 
         Returns
         -------
-        Asat : float
-            Saturation mass fraction of dry air in humid air [kg/kg]
+        Asat : float or None
+            Saturation mass fraction of dry air in humid air [kg/kg].
+            None if no saturation state is available at this pressure.
         """
-        # ao initial value of air mass fraction for iteration
-        if T <= 273.16:
-            ice = _Ice(T, P)
-            gw = ice["g"]
-            ao = 0.99999
-        elif T <= 373.16:
-            water = IAPWS95(T=T, P=P)
-            gw = water.g
-            ao = 0.99
-        else:
+        if T > 373.16:
             raise NotImplementedError("Incoming out of bound")
 
-        def f(parr):
-            rho, a = parr
-            if a > 1:
-                a = 1
+        over_ice = T <= 273.16 and (T <= 251.165 or P <= _Melting_Pressure(T))
+        if over_ice:
+            ps = _Sublimation_Pressure(T)
+            if P <= ps/2:
+                return None
+            # Near sublimation, use the same EOS to seed both the vapour
+            # density and the tiny dry-air pressure. The correlation alone
+            # can be less accurate than the pressure left for dry air.
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore", message="Metastable ice in vapor region")
+                gw = _Ice(T, P)["g"]
+            rhov0 = 1000*ps*MW/(R*T)
+            if P < 1.01*ps:
+                water = IAPWS95()
+                for _ in range(5):
+                    fv = water._derivDimensional(rhov0, T)
+                    mu = fv["fir"] + rhov0*fv["fird"]
+                    dmu = rhov0*(2*fv["fird"] + rhov0*fv["firdd"])
+                    step = (gw-mu)/dmu
+                    if abs(step) < 1e-12:
+                        break
+                    rhov0 *= exp(step)
+                fv = water._derivDimensional(rhov0, T)
+                ps = rhov0**2*fv["fird"]/1000
+            if P <= ps:
+                return None
+        else:
+            # Start on the liquid branch, including pressures just above
+            # saturation where a vapour root of the pure-water EOS also exists.
+            sat = IAPWS95(T=max(T, 273.16), x=0.5)
+            rhov0 = sat.Gas.rho
+            ps = sat.P
+            if P <= ps:
+                return None
+            water = IAPWS95()
+
+            def liquid_pressure(rho):
+                f = water._derivDimensional(rho[0], T)
+                return [rho[0]**2*f["fird"]/1000-P]
+
+            rhol, info, _, _ = fsolve(
+                liquid_pressure, [sat.Liquid.rho], full_output=True, xtol=1e-11)
+            rhol = rhol[0]
+            if not (rhol > water.rhoc and
+                    abs(info["fvec"][0]) <= max(1e-10, 1e-8*P)):
+                warnings.warn("Liquid saturation reference did not converge")
+                return None
+            fl = water._derivDimensional(rhol, T)
+            gw = fl["fir"] + rhol*fl["fird"]
+
+        # Use the ideal dry-air density corresponding to the remainder of
+        # the pressure. Positive partial densities avoid the flat residual
+        # produced by clipping a trial dry fraction to one.
+        rhoa0 = 1000*(P-ps)*Ma/(R*T)
+
+        def residual(log_rho):
+            rhoa, rhov = exp(log_rho)
+            rho = rhoa + rhov
+            if not (isfinite(rho) and 0 < rhoa < rho and 0 < rhov < rho):
+                return float("inf"), float("inf")
+            a = rhoa/rho
             fa = self._fav(T, rho, a)
             muw = fa["fir"]+rho*fa["fird"]-a*fa["fira"]
-            return gw-muw, rho**2*fa["fird"]/1000-P
+            return (muw-gw)/(R*T/MW), (rho**2*fa["fird"]/1000-P)/P
 
-        air = Air(T=T, P=P)
-        rinput = fsolve(f, [air.rho, ao], full_output=True)
-        Asat = rinput[0][1]
-        if rinput[2] == 1 and 0 <= Asat <= 1:
-            return Asat
+        with errstate(over="ignore", invalid="ignore", divide="ignore"):
+            root, info, _, _ = fsolve(
+                residual, log([rhoa0, rhov0]), full_output=True, xtol=1e-10)
+            rhoa, rhov = exp(root)
+        # Solver status alone does not establish pressure/chemical equilibrium.
+        if all(abs(info["fvec"]) < 1e-8):
+            rho = rhoa + rhov
+            a = rhoa/rho
+            fa = self._fav(T, rho, a)
+            dp = 2*fa["fird"] + rho*fa["firdd"]
+            # Require mechanical and compositional stability of the gas.
+            if dp > 0 and fa["firaa"] > rho*fa["firad"]**2/dp:
+                return a
 
-        warnings.warn("Convergence failed")
-        print(rinput)
+        warnings.warn("Saturation state did not converge")
+        return None
 
     @staticmethod
     def _prop(T, rho, fav):
