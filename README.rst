@@ -86,6 +86,18 @@ IAPWS-IF97 (`see full documentation <https://iapws.readthedocs.io/en/latest/iapw
 	print(sat_steam.h, sat_liquid.h, steam.h) #calculated enthalpies
     
 
+To print a reference table from a source checkout, run the optional
+``steamtable.py`` script. Pressures are in MPa and temperatures in K;
+``start:stop:step`` includes the endpoint if the grid lands on it::
+
+    python steamtable.py --pressure 0.1:1:0.1 --saturated > saturation.tex
+    python steamtable.py --pressure 0.1 1 --temperature 400:700:50 > isobars.tex
+
+Compile the output with ``pdflatex`` if a PDF is needed. Generating the
+LaTeX requires no TeX installation. Use ``--saturated`` for the liquid and
+vapor endpoints: a pressure and temperature on the saturation curve do not
+determine the quality.
+
 IAPWS-95 (`see full documentation <https://iapws.readthedocs.io/en/latest/iapws.iapws95.html#iapws.iapws95.IAPWS95>`__)
 
 .. code:: python
