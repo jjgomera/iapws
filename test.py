@@ -30,6 +30,7 @@ from iapws._iapws import (_Ice, _Sublimation_Pressure, _Melting_Pressure,
                           _Conductivity, _Henry, _Kvalue, _Supercooled)
 from iapws.humidAir import _virial, _fugacity, Air, HumidAir
 from iapws.ammonia import NH3, H2ONH3, Ttr
+from examples.ammonia_water_bubble import bubble_point
 
 
 # Python version detect for new capacities of unittest
@@ -2883,6 +2884,58 @@ class Test(unittest.TestCase):
         self.assertEqual(round(st["P"], 7), 1.5499708)
         self.assertEqual(round(st["cv"]*M, 7), 32.9703870)
         self.assertEqual(round(st["w"], 6), 478.608147)
+
+
+class BubblePointExample(unittest.TestCase):
+    def test_guideline_check_values(self):
+        # IAPWS G4-01, Tables 7 and 8. In the second group the
+        # published liquid fraction is itself rounded rather than an input.
+        # P, x_liquid, T, c_liquid, c_vapour, y_vapour.
+        points = [
+            (.040710, .2, 300, 51.941, .01640, .9360),
+            (2.5545, .4, 400, 43.318, .8608, .9363),
+            (16.698, .6, 500, 25.459, 8.86, .7844),
+            (.00437062, .010672, 300, 55.16434, .00175506, .2),
+            (.394694, .051541, 400, 50.83187, .122658, .4),
+            (6.52607, .22135, 500, 39.93714, 2.00730, .6),
+        ]
+        mix = H2ONH3()
+        for P, x, Tref, clref, cvref, yref in points:
+            # Perturb all seeds; do not seed with the tabulated solution.
+            T, cl, cv, y = bubble_point(P, x, Tref+10, .92*clref,
+                                       .5*(1+yref))
+            self.assertAlmostEqual(T, Tref, delta=.003)
+            self.assertAlmostEqual(cl/clref, 1, delta=5e-5)
+            self.assertAlmostEqual(cv/cvref, 1, delta=6e-4)
+            self.assertAlmostEqual(y, yref, delta=.00006)
+            # Cross-check through the separate pressure and fugacity API.
+            def props(c, z):
+                return mix._prop(c*((1-z)*IAPWS95.M + z*NH3.M), T, z)
+            l, v = props(cl, x), props(cv, y)
+            self.assertAlmostEqual(l["P"]/P, 1, delta=2e-7)
+            self.assertAlmostEqual(v["P"]/P, 1, delta=2e-7)
+            for key, fl, fv in (("fugH2O", 1-x, 1-y),
+                                ("fugNH3", x, y)):
+                self.assertAlmostEqual(log(fl*l[key]/(fv*v[key])), 0,
+                                       delta=2e-7)
+
+    def test_issue_state(self):
+        T, cl, cv, y = bubble_point(3.5, .5, 383, 40, .95)
+        self.assertAlmostEqual(T, 396.73327, places=4)
+        self.assertAlmostEqual(y, .96371234, places=6)
+        self.assertGreater(cl, cv)
+
+    def test_no_pure_or_invalid_inputs(self):
+        for args in [(3.5, 0, 383, 40, .95), (3.5, 1, 383, 40, 1),
+                     (-1, .5, 383, 40, .95), (3.5, .5, 383, .5, .95),
+                     (float("nan"), .5, 383, 40, .95),
+                     (3.5, .5, 383, 40, 1-5e-13)]:
+            self.assertRaises(ValueError, bubble_point, *args)
+
+    def test_spurious_root_not_returned(self):
+        # A nearby stationary fit at these conditions has negative liquid
+        # compressibility, and equalities alone would accept that root.
+        self.assertRaises(ValueError, bubble_point, 3.5, .5, 405, 29.1, .944)
 
 
 if __name__ == "__main__":
