@@ -67,6 +67,29 @@ f_acent = 0.3443
 Dipole = 1.85498  # Debye
 
 
+def _ice_thermal_terms(t, tau):
+    """Return the thermal term in R10-06 and its first two tau derivatives."""
+    z = tau/t
+    z2 = z*z
+    # The quadratic term is subtracted in the release's formula. Near zero,
+    # evaluate the remaining series instead of subtracting nearly equal terms.
+    if abs(z) <= 0.25:
+        # The first omitted term is below roundoff at this cutoff.
+        f = ft = 0j
+        for n in range(15, 1, -1):
+            f = 1/(n*(2*n-1)) + z2*f
+            ft = 2/(2*n-1) + z2*ft
+        f = t*z2*z2*f
+        ft = z*z2*ft
+    else:
+        lm, lp = log_c(t-tau), log_c(t+tau)
+        f = (t-tau)*lm + (t+tau)*lp - 2*t*log_c(t) - tau*z
+        ft = lp - lm - 2*z
+    # The three reciprocal terms in the release simplify to this identity.
+    ftt = 2*z2/(t*(1-z2))
+    return f, ft, ftt
+
+
 # IAPWS-06 for Ice
 def _Ice(T, P):
     """Basic state equation for Ice Ih
@@ -173,17 +196,14 @@ def _Ice(T, P):
         r2p += r2k[k]*k/Pt*(Pr-P0)**(k-1)
     r2pp = r2k[2]*2/Pt**2
 
-    c = r1*((t1-Tr)*log_c(t1-Tr)+(t1+Tr)*log_c(t1+Tr)-2*t1*log_c(
-        t1)-Tr**2/t1)+r2*((t2-Tr)*log_c(t2-Tr)+(t2+Tr)*log_c(
-            t2+Tr)-2*t2*log_c(t2)-Tr**2/t2)
-    ct = r1*(-log_c(t1-Tr)+log_c(t1+Tr)-2*Tr/t1)+r2*(
-        -log_c(t2-Tr)+log_c(t2+Tr)-2*Tr/t2)
-    ctt = r1*(1/(t1-Tr)+1/(t1+Tr)-2/t1) + r2*(1/(t2-Tr)+1/(t2+Tr)-2/t2)
-    cp = r2p*((t2-Tr)*log_c(t2-Tr)+(t2+Tr)*log_c(
-        t2+Tr)-2*t2*log_c(t2)-Tr**2/t2)
-    ctp = r2p*(-log_c(t2-Tr)+log_c(t2+Tr)-2*Tr/t2)
-    cpp = r2pp*((t2-Tr)*log_c(t2-Tr)+(t2+Tr)*log_c(
-        t2+Tr)-2*t2*log_c(t2)-Tr**2/t2)
+    f1, ft1, ftt1 = _ice_thermal_terms(t1, Tr)
+    f2, ft2, ftt2 = _ice_thermal_terms(t2, Tr)
+    c = r1*f1 + r2*f2
+    ct = r1*ft1 + r2*ft2
+    ctt = r1*ftt1 + r2*ftt2
+    cp = r2p*f2
+    ctp = r2p*ft2
+    cpp = r2pp*f2
 
     g = go-s0*Tt*Tr+Tt*c.real
     gt = -s0+ct.real
@@ -211,7 +231,11 @@ def _Ice(T, P):
     propiedades["alfav"] = gtp/gp
     propiedades["beta"] = -gtp/gpp
     propiedades["xkappa"] = -gpp/gp
-    propiedades["ks"] = (gtp**2-gtt*gpp)/gp/gtt
+    # At zero temperature gtp = O(T**3) and gtt = O(T**2), so ks tends to
+    # the isothermal compressibility. The same limit applies if gtt underflows.
+    propiedades["ks"] = propiedades["xkappa"]
+    if gtt:
+        propiedades["ks"] += (gtp/gtt)*gtp/gp
     return propiedades
 
 
