@@ -2766,6 +2766,27 @@ class Test(unittest.TestCase):
         if major == 3:
             self.assertWarns(Warning, st._thermo, *(235, st.Tc, st))
 
+    def test_AmmoniaThermo(self):
+        """The low-density enhancement joins the high-density branch."""
+        for T in (450.0, 500.0):
+            cutoff = 0.6*235.0
+            below = NH3(T=T, rho=cutoff-1e-7)
+            above = NH3(T=T, rho=cutoff+1e-7)
+            self.assertAlmostEqual(below.k, above.k, places=8)
+
+            # Eq. (14) continues the excess over the smooth background
+            # at the cutoff as a quadratic in density.
+            dilute = NH3()._thermo(0.0, T, None)
+
+            def background(rho):
+                return (dilute + 0.16207e-3*rho + 0.12038e-5*rho**2
+                        - 0.23139e-8*rho**3 + 0.32749e-11*rho**4)
+
+            reference = above.k-background(above.rho)
+            low = NH3(T=T, rho=75.0)
+            expected = background(low.rho)+reference*(low.rho/cutoff)**2
+            self.assertAlmostEqual(low.k, expected, places=8)
+
     def test_AmmoniaVisco(self):
         """Appendix II & III, page 1664 & 1667."""
         # Appendix II, pag 1664

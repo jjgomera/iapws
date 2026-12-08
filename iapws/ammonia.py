@@ -198,8 +198,8 @@ class NH3(MEoS):
             # Eq 11
             DL *= X**2/(X**2+(rho-0.96*rhoc)**2)
         else:
-            # Eq 14
-            DL = X**2/(X**2+(0.6*rhoc-0.96*rhoc)**2)
+            # Eq 14: continue the full enhancement at 0.6*rhoc.
+            DL *= X**2/(X**2+(0.6*rhoc-0.96*rhoc)**2)
             DL *= rho**2/(0.6*rhoc)**2
 
         # Eq 5
