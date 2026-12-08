@@ -2798,6 +2798,14 @@ class Test(unittest.TestCase):
         self.assertEqual(round(st.Liquid.rhoM, 4), 19.1642)
         self.assertEqual(round(st.Liquid.mu*1e6, 2), 39.20)
 
+    def test_nh3h2o_triple_point_water_rich(self):
+        """Water-rich branch of IAPWS G4-01, Eq. (9) and Table 5."""
+        self.assertAlmostEqual(Ttr(0.1), 260.130268464372, places=10)
+        self.assertAlmostEqual(Ttr(0.3), 195.910427364844, places=10)
+        self.assertAlmostEqual(Ttr(0.33367), 166.849172831322, places=10)
+        # The published independent fits have a small finite join mismatch.
+        self.assertTrue(abs(Ttr(0.33367)-Ttr(0.33367+1e-10)) < 0.01)
+
     def test_nh3h2o(self):
         """Test outstanding problems in H2ONH3."""
         # Range of validity
