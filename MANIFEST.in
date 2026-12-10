@@ -1,3 +1,5 @@
 include README.rst
 include LICENSE
 include iapws/VERSION
+include examples/__init__.py
+include examples/ammonia_water_bubble.py
