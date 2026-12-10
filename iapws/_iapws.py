@@ -562,7 +562,8 @@ def _Supercooled(T, P):
     prop["rho"] = rho0/((tau+1)/2*(omega0/2*(1-fi**2)+Lp*(fi+1))+phirp)
 
     # Eq 1
-    prop["g"] = phir+(tau+1)*(x*L+x*log(x)+(1-x)*log(1-x)+omega*x*(1-x))
+    prop["g"] = Rg*Tll*(
+        phir+(tau+1)*(x*L+x*log(x)+(1-x)*log(1-x)+omega*x*(1-x)))
 
     # Eq 14
     prop["s"] = -Rg*((tau+1)/2*Lt*(fi+1)
@@ -570,7 +571,7 @@ def _Supercooled(T, P):
 
     # Basic derived state properties
     prop["h"] = prop["g"]+T*prop["s"]
-    prop["u"] = prop["h"]+P/prop["rho"]
+    prop["u"] = prop["h"]-1000*P/prop["rho"]
     prop["a"] = prop["u"]-T*prop["s"]
 
     # Eq 15
