@@ -1542,6 +1542,25 @@ class Test(unittest.TestCase):
         self.assertEqual(round(_D2O_Tension(623.15)*1000, 2), 3.17)
         self.assertEqual(round(_D2O_Tension(643.15)*1000, 2), 0.05)
 
+    def test_ice_low_temperature_derivatives(self):
+        """R10-06, Eq. (1), independently differentiated at high precision."""
+        for T, P, cp, expansion in (
+                (1e-7, 0.101325, 9.103212903813724e-27, 3.348196904001889e-32),
+                (1e-3, 100, 9.093362596436490e-15, 2.815656453705697e-20),
+                (17, 1, 0.07562549565245021, 1.644202649423089e-7)):
+            with self.subTest(T=T, P=P):
+                ice = _Ice(T, P)
+                self.assertAlmostEqual(ice["cp"]/cp, 1, places=12)
+                self.assertAlmostEqual(ice["alfav"]/expansion, 1, places=12)
+
+    def test_ice_zero_temperature_limit(self):
+        """The adiabatic and isothermal compressibilities coincide at 0 K."""
+        ice = _Ice(0, 0.101325)
+        self.assertEqual(ice["cp"], 0)
+        self.assertEqual(ice["alfav"], 0)
+        self.assertEqual(ice["ks"], ice["xkappa"])
+        self.assertAlmostEqual(ice["ks"], 0.00009453160553366522, places=16)
+
     def test_Ice(self):
         """Table 6, pag 12"""
         ice = _Ice(273.16, 0.000611657)
