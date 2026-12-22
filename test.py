@@ -1227,6 +1227,23 @@ class Test(unittest.TestCase):
         self.assertRaises(NotImplementedError, IAPWS97, **{"P": 65, "s": 9})
         self.assertRaises(NotImplementedError, IAPWS97, **{"h": 700, "s": -1})
 
+    def test_IAPWS95_phase_near_saturation(self):
+        """Saturated vapor from T, rho input must not be labeled as liquid"""
+        for fluid in (IAPWS95, D2O):
+            for T in (280, 400, 510, 550, 640):
+                vapor = fluid(T=T, x=1)
+                for factor in (1, 0.9999, 0.99):
+                    state = fluid(T=T, rho=vapor.rho*factor)
+                    self.assertEqual(state.x, 1)
+                    self.assertEqual(state.phase, "Vapour")
+
+                liquid = fluid(T=T, x=0)
+                for factor in (1, 1.0001, 1.01):
+                    state = fluid(T=T, rho=liquid.rho*factor)
+                    self.assertEqual(state.x, 0)
+                    self.assertIn(
+                        state.phase, ("Liquid", "Compressible liquid"))
+
     def test_IAPWS95_custom(self):
         """Cycle input parameter from selected point for IAPWS95"""
         P = 50   # MPa

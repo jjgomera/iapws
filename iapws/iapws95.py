@@ -1450,8 +1450,10 @@ class MEoS(_fase):
             if T > self.Tc:
                 x = 1
             elif x is None:
-                rhov = self._Vapor_Density(T)
-                if rho < rhov:
+                # Single phase below Tc, the vapor is always lighter than rhoc
+                # and the liquid heavier. The ancillary equation for the vapor
+                # density isn't exact enough to use it here
+                if rho < self.rhoc:
                     x = 1
                 else:
                     x = 0
