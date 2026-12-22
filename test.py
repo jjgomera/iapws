@@ -2061,6 +2061,14 @@ class Test(unittest.TestCase):
         self.assertEqual(round(_Tension_SeaWater(293.15, 0.120)*1e3, 9), 76.432940211)
         self.assertEqual(round(_Tension_SeaWater(353.15, 0.120)*1e3, 9), 66.917261258)
 
+        # The limits of the validity range are included
+        for T, S in ((248.15, 0.038), (274.15, 0.131), (365.15, 0.131)):
+            self.assertGreater(_Tension_SeaWater(T, S), 0)
+        self.assertIsNotNone(SeaWater(T=274.15, P=0.1, S=0.035).sigma)
+        self.assertRaises(NotImplementedError, _Tension_SeaWater, 248.14, 0.03)
+        self.assertRaises(NotImplementedError, _Tension_SeaWater, 274.14, 0.05)
+        self.assertRaises(NotImplementedError, _Tension_SeaWater, 365.16, 0.03)
+
     def test_na2so4(self):
         """Selected point from Table 1, pag 5"""
         self.assertEqual(round(_solNa2SO4(523.15, 0, 0), 2), 3.54)
