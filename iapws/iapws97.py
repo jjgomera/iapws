@@ -3755,37 +3755,43 @@ class IAPWS97(_fase):
                     propiedades = _Region3(rhoc, Tc)
 
                 else:
-                    To = _Backward4_T_hs(h, s)
-                    if To < 273.15 or To > Tc:
-                        To = 300
+                    # _Backward4_T_hs is only valid for s >= s"(623.15 K). For
+                    # lower s start from the lowest T, the residual decreases
+                    # from there up to the solution
+                    if s >= _Region2(623.15, Ps_623)["s"]:
+                        To = _Backward4_T_hs(h, s)
+                    else:
+                        To = 273.15
 
-                    def funcion(par):
-                        if par[1] < 0:
-                            par[1] = 0
-                        elif par[1] > 1:
-                            par[1] = 1
-                        if par[0] < 273.15:
-                            par[0] = 273.15
-                        elif par[0] > Tc:
-                            par[0] = Tc
+                    # x is known from h at each T, so only T must be solved
+                    def saturation(T):
+                        T = min(max(float(T), 273.15), Tc - 1e-3)
+                        P = _PSat_T(T)
+                        liquid = _Region4(P, 0)
+                        vapor = _Region4(P, 1)
+                        x = (h - liquid["h"]) / (vapor["h"] - liquid["h"])
+                        ds = liquid["s"] + x * (vapor["s"] - liquid["s"]) - s
+                        return T, P, x, ds
 
-                        Po = _PSat_T(par[0])
-                        liquid = _Region1(par[0], Po)
-                        vapor = _Region2(par[0], Po)
-                        hl = liquid["h"]
-                        sl = liquid["s"]
-                        hv = vapor["h"]
-                        sv = vapor["s"]
-                        return (hv * par[1] + hl * (1 - par[1]) - h,
-                                sv * par[1] + sl * (1 - par[1]) - s)
+                    T = fsolve(lambda par: saturation(par[0])[3], To)[0]
+                    T, P, x, ds = saturation(T)
 
-                    T, x = fsolve(funcion, [To, 0.5])
-                    P = _PSat_T(T)
+                    # Snap to the saturation lines
+                    if x < 1e-9:
+                        x = 0
+                    elif x > 1 - 1e-9:
+                        x = 1
 
-                    if Pt <= P < Pc and 0 < x < 1:
+                    if 0 < x < 1:
                         propiedades = _Region4(P, x)
-                    elif Pt <= P <= Ps_623 and x == 0:
+                    elif T > 623.15:
+                        rho = 1. / _Backward3_sat_v_P(P, T, x)
+                        propiedades = _Region3(rho, T)
+                    elif x == 0:
                         propiedades = _Region1(T, P)
+                    else:
+                        propiedades = _Region2(T, P)
+                    propiedades["x"] = x
             elif region == 5:
                 def funcion(par):
                     return (_Region5(par[0], par[1])["h"] - h,
