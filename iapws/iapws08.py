@@ -693,10 +693,10 @@ def _Tension_SeaWater(T, S):
     http://www.iapws.org/relguide/Seawater-Surf.html
     """
     # Check input parameters
-    if 248.15 < T < 274.15:
+    if 248.15 <= T < 274.15:
         if S < 0 or S > 0.038:
             raise NotImplementedError("Incoming out of bound")
-    elif 274.15 < T < 365.15:
+    elif 274.15 <= T <= 365.15:
         if S < 0 or S > 0.131:
             raise NotImplementedError("Incoming out of bound")
     else:
