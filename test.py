@@ -941,6 +941,19 @@ class Test(unittest.TestCase):
             self.assertEqual(fluid.region, region)
             self.assertAlmostEqual(fluid.kappas/kappas, 1, places=10)
 
+    def test_IAPWS97_hs_saturation(self):
+        """Saturated and two-phase states must be recovered from h, s input"""
+        for T in (280, 345.3, 450, 550, 620, 624, 640, 645):
+            for x in (0, 0.01, 0.3, 0.7, 0.99, 1):
+                sat = IAPWS97(T=T, x=x)
+                f_hs = IAPWS97(h=sat.h, s=sat.s)
+                self.assertAlmostEqual(f_hs.T, T, places=5)
+                self.assertAlmostEqual(f_hs.P, sat.P, places=6)
+                self.assertAlmostEqual(f_hs.h, sat.h, places=5)
+                self.assertAlmostEqual(f_hs.s, sat.s, places=7)
+                if T <= 623.15:
+                    self.assertAlmostEqual(f_hs.x, x, places=7)
+
     def test_IAPWS97_custom(self):
         """Cycle input parameter from selected point for IAPWS97"""
         # Region 1
