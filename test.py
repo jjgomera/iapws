@@ -429,7 +429,7 @@ class Test(unittest.TestCase):
         self.assertRaises(NotImplementedError, _Liquid, *(375, 0.4))
 
     def test_liquid_pressure(self):
-        """Pressure dependence and pressure work, Tables 3, 4 and 8"""
+        """Pressure dependence and pressure work, Tables 3, 4 and 8."""
         T = 298.15
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -450,6 +450,28 @@ class Test(unittest.TestCase):
             self.assertAlmostEqual(liq["h"]-liq["u"], Pv, 9)
             self.assertAlmostEqual(liq["g"]-liq["a"], Pv, 9)
         self.assertAlmostEqual(lo["h"]-lo["u"], 0.100296173, 9)
+
+    def test_liquid_derived(self):
+        """vp, cv, ks and w of Tables 3 and 4 against IAPWS-95."""
+        for T in (260, 298.15, 350):
+            for P in (0.1, 0.2, 0.3):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    liq = _Liquid(T, P)
+                    st = IAPWS95(T=T, P=P)
+                self.assertAlmostEqual(liq["cv"]/st.cv, 1, 3)
+                self.assertAlmostEqual(liq["ks"]/st.ks, 1, 3)
+                self.assertAlmostEqual(liq["xkappa"]/st.kappa, 1, 3)
+                self.assertAlmostEqual(liq["w"]/st.w, 1, 3)
+                # ks = v/w², with P in MPa
+                self.assertAlmostEqual(
+                    liq["ks"]*liq["w"]**2/liq["v"]/1e6, 1, 9)
+
+        # Slope of vp, 3.24e-10*R*Tr/po³ in m³/kg/MPa²
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            dvp = _Liquid(298.15, 0.2)["vp"]-_Liquid(298.15, 0.1)["vp"]
+        self.assertAlmostEqual(dvp/0.1*1e9, 3.24*0.46151805, 6)
 
     def test_superCooled(self):
         """Table 5, pag 9"""
