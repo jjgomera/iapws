@@ -5,6 +5,7 @@
 from math import log
 import sys
 import unittest
+import warnings
 
 from iapws.iapws97 import (IAPWS97, IAPWS97_Tx, IAPWS97_Px, IAPWS97_Ph,
                            IAPWS97_Ps, IAPWS97_PT)
@@ -426,6 +427,51 @@ class Test(unittest.TestCase):
         if major == 3:
             self.assertWarns(Warning, _Liquid, *(375, 0.2))
         self.assertRaises(NotImplementedError, _Liquid, *(375, 0.4))
+
+    def test_liquid_pressure(self):
+        """Pressure dependence and pressure work, Tables 3, 4 and 8."""
+        T = 298.15
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            lo = _Liquid(T, 0.1)
+            hi = _Liquid(T, 0.2)
+
+        # Linear pressure terms of Table 4, with the Table 8 derivatives
+        # in kJ/kg units, 1 MPa·m³/kg = 1000 kJ/kg
+        self.assertAlmostEqual((hi["g"]-lo["g"])/0.1, 1000/997.047013, 6)
+        self.assertAlmostEqual((hi["s"]-lo["s"])/0.1*1e4, -2.58054178, 6)
+        self.assertAlmostEqual((hi["cp"]-lo["cp"])/0.1*1e3,
+                               -T*0.97202076e-8*1e6, 6)
+        self.assertAlmostEqual((hi["v"]-lo["v"])/0.1*1e7, -4.53803340, 6)
+
+        # h - u = g - a = Pv, with P in MPa and energies in kJ/kg
+        for liq in (lo, hi):
+            Pv = 1000*liq["P"]*liq["v"]
+            self.assertAlmostEqual(liq["h"]-liq["u"], Pv, 9)
+            self.assertAlmostEqual(liq["g"]-liq["a"], Pv, 9)
+        self.assertAlmostEqual(lo["h"]-lo["u"], 0.100296173, 9)
+
+    def test_liquid_derived(self):
+        """vp, cv, ks and w of Tables 3 and 4 against IAPWS-95."""
+        for T in (260, 298.15, 350):
+            for P in (0.1, 0.2, 0.3):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    liq = _Liquid(T, P)
+                    st = IAPWS95(T=T, P=P)
+                self.assertAlmostEqual(liq["cv"]/st.cv, 1, 3)
+                self.assertAlmostEqual(liq["ks"]/st.ks, 1, 3)
+                self.assertAlmostEqual(liq["xkappa"]/st.kappa, 1, 3)
+                self.assertAlmostEqual(liq["w"]/st.w, 1, 3)
+                # ks = v/w², with P in MPa
+                self.assertAlmostEqual(
+                    liq["ks"]*liq["w"]**2/liq["v"]/1e6, 1, 9)
+
+        # Slope of vp, 3.24e-10*R*Tr/po³ in m³/kg/MPa²
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            dvp = _Liquid(298.15, 0.2)["vp"]-_Liquid(298.15, 0.1)["vp"]
+        self.assertAlmostEqual(dvp/0.1*1e9, 3.24*0.46151805, 6)
 
     def test_superCooled(self):
         """Table 5, pag 9"""

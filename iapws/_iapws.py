@@ -334,21 +334,22 @@ def _Liquid(T, P=0.1):
     vpto = Rg/Po**2/1000*(suma1-suma2)
 
     if P != 0.1:
-        go += vo*(P-0.1)
-        so -= vto*(P-0.1)
-        cpo -= T*vtto*(P-0.1)
-        vo -= vpo*(P-0.1)
+        # P in MPa, v in m³/kg, 1 MPa·m³/kg = 1000 kJ/kg
+        go += 1000*vo*(P-0.1)
+        so -= 1000*vto*(P-0.1)
+        cpo -= 1000*T*vtto*(P-0.1)
+        vo += vpo*(P-0.1)
         vto += vpto*(P-0.1)
-        vppo = 3.24e-10*Rg*Tr/0.1**3
+        vppo = 3.24e-10*Rg*Tr/0.1**3/1000
         vpo += vppo*(P-0.1)
 
     h = go+T*so
-    u = h-P*vo
-    a = go-P*vo
-    cv = cpo+T*vto**2/vpo
+    u = h-1000*P*vo
+    a = go-1000*P*vo
+    cv = cpo+1000*T*vto**2/vpo
     xkappa = -vpo/vo
     alfa = vto/vo
-    ks = -(T*vto**2/cpo+vpo)/vo
+    ks = -(1000*T*vto**2/cpo+vpo)/vo
     w = (-vo**2*1e9/(vpo*1e3+T*vto**2*1e6/cpo))**0.5
 
     propiedades = {}
