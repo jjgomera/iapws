@@ -1506,10 +1506,10 @@ class Test(unittest.TestCase):
                 (1e-7, 0.101325, 9.103212903813724e-27, 3.348196904001889e-32),
                 (1e-3, 100, 9.093362596436490e-15, 2.815656453705697e-20),
                 (17, 1, 0.07562549565245021, 1.644202649423089e-7)):
-            with self.subTest(T=T, P=P):
-                ice = _Ice(T, P)
-                self.assertAlmostEqual(ice["cp"]/cp, 1, places=12)
-                self.assertAlmostEqual(ice["alfav"]/expansion, 1, places=12)
+            ice = _Ice(T, P)
+            msg = "T=%g, P=%g" % (T, P)
+            self.assertAlmostEqual(ice["cp"]/cp, 1, places=12, msg=msg)
+            self.assertAlmostEqual(ice["alfav"]/expansion, 1, places=12, msg=msg)
 
     def test_ice_zero_temperature_limit(self):
         """The adiabatic and isothermal compressibilities coincide at 0 K."""
