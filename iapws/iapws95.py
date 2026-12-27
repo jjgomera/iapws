@@ -1579,7 +1579,7 @@ class MEoS(_fase):
         self.rho0 = 1./self.v0
         cp0 = self._prop0(self.rho0, self.T)
         self.h0 = cp0.h
-        self.u0 = self.h0-self.P*self.v0
+        self.u0 = self.h0-self.P*1000*self.v0
         self.s0 = cp0.s
         self.a0 = self.u0-self.T*self.s0
         self.g0 = self.h0-self.T*self.s0

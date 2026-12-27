@@ -1333,6 +1333,19 @@ class Test(unittest.TestCase):
         self.assertRaises(NotImplementedError, IAPWS95, **{"T": 700, "x": 0})
         self.assertRaises(NotImplementedError, IAPWS95, **{"P": 25, "x": 1})
 
+    def test_IAPWS95_ideal_energy(self):
+        """u0 and a0 follow the ideal gas relations u0 = h0-RT, a0 = RTφ⁰"""
+        for cls in (IAPWS95, D2O):
+            for T, P in ((300, 0.001), (500, 1), (700, 20)):
+                fluid = cls(T=T, P=P)
+                RT = fluid.R*T
+                rhoref = fluid._constants.get("rhoref", fluid.rhoc)
+                Tref = fluid._constants.get("Tref", fluid.Tc)
+                fio = fluid._phi0(Tref/T, fluid.rho0/rhoref)["fio"]
+
+                self.assertAlmostEqual(fluid.u0, fluid.h0-RT, places=8)
+                self.assertAlmostEqual(fluid.a0, RT*fio, places=8)
+
     def test_D2O(self):
         """Tables 6-8, page 12-13."""
         # Table 6, pag 12"""
