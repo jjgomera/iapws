@@ -88,7 +88,7 @@ doi: 10.1007/978-3-540-74234-0
 
 from __future__ import division
 from numpy import sqrt, log, exp
-from scipy.optimize import fsolve, newton
+from scipy.optimize import brentq, fsolve, newton
 import numpy as np
 
 from . import _iapws97Constants as Const
@@ -3755,26 +3755,30 @@ class IAPWS97(_fase):
                     propiedades = _Region3(rhoc, Tc)
 
                 else:
-                    # _Backward4_T_hs is only valid for s >= s"(623.15 K). For
-                    # lower s start from the lowest T, the residual decreases
-                    # from there up to the solution
-                    if s >= _Region2(623.15, Ps_623)["s"]:
-                        To = _Backward4_T_hs(h, s)
-                    else:
-                        To = 273.15
-
-                    # x is known from h at each T, so only T must be solved
-                    def saturation(T):
-                        T = min(max(float(T), 273.15), Tc - 1e-3)
-                        P = _PSat_T(T)
+                    # x is known from h at each P, so only P must be solved
+                    def saturation(P):
                         liquid = _Region4(P, 0)
                         vapor = _Region4(P, 1)
                         x = (h - liquid["h"]) / (vapor["h"] - liquid["h"])
                         ds = liquid["s"] + x * (vapor["s"] - liquid["s"]) - s
-                        return T, P, x, ds
+                        return x, ds
 
-                    T = fsolve(lambda par: saturation(par[0])[3], To)[0]
-                    T, P, x, ds = saturation(T)
+                    # The residual decreases with P up to the solution. x < 0
+                    # is only possible above it, so keep it negative there
+                    def funcion(P):
+                        x, ds = saturation(P)
+                        return x if x < 0 else ds
+
+                    # Bracket with the full range of the saturation line
+                    if funcion(Pmin) <= 0:
+                        P = Pmin
+                    elif funcion(Pc) >= 0:
+                        P = Pc
+                    else:
+                        # Saturated liquid may need more than the default 100
+                        P = brentq(funcion, Pmin, Pc, xtol=1e-14, maxiter=1000)
+                    T = _TSat_P(P)
+                    x = saturation(P)[0]
 
                     # Snap to the saturation lines
                     if x < 1e-9:
@@ -3792,6 +3796,32 @@ class IAPWS97(_fase):
                     else:
                         propiedades = _Region2(T, P)
                     propiedades["x"] = x
+
+                    # Error of the state in h and s, both in kJ/kg
+                    def error(prop):
+                        return max(abs(prop["h"] - h),
+                                   prop["T"] * abs(prop["s"] - s))
+
+                    # The region boundaries are approximate, so above 623.15 K
+                    # a single phase state can get here. The saturation
+                    # properties have small jumps, so x may not be exactly 0, 1
+                    if T > 623.15 and error(propiedades) > 1e-6 \
+                            and (x < 0.01 or x > 0.99 or P == Pc):
+                        def funcion3(par):
+                            prop = _Region3(par[0], par[1])
+                            return prop["h"] - h, prop["s"] - s
+
+                        rho = 1. / propiedades["v"]
+                        rho, T = fsolve(funcion3, [rho, T])
+                        region3 = _Region3(rho, T)
+                        if T < Tc:
+                            region3["x"] = int(round(x))
+                        if error(region3) < error(propiedades):
+                            propiedades = region3
+
+                    # The highest jump of the saturation properties is 0.0135
+                    if not error(propiedades) <= 0.02:
+                        raise NotImplementedError("Incoming out of bound")
             elif region == 5:
                 def funcion(par):
                     return (_Region5(par[0], par[1])["h"] - h,
