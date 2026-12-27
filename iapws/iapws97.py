@@ -88,7 +88,7 @@ doi: 10.1007/978-3-540-74234-0
 
 from __future__ import division
 from numpy import sqrt, log, exp
-from scipy.optimize import fsolve, newton
+from scipy.optimize import brentq, fsolve, newton
 import numpy as np
 
 from . import _iapws97Constants as Const
@@ -3755,37 +3755,73 @@ class IAPWS97(_fase):
                     propiedades = _Region3(rhoc, Tc)
 
                 else:
-                    To = _Backward4_T_hs(h, s)
-                    if To < 273.15 or To > Tc:
-                        To = 300
+                    # x is known from h at each P, so only P must be solved
+                    def saturation(P):
+                        liquid = _Region4(P, 0)
+                        vapor = _Region4(P, 1)
+                        x = (h - liquid["h"]) / (vapor["h"] - liquid["h"])
+                        ds = liquid["s"] + x * (vapor["s"] - liquid["s"]) - s
+                        return x, ds
 
-                    def funcion(par):
-                        if par[1] < 0:
-                            par[1] = 0
-                        elif par[1] > 1:
-                            par[1] = 1
-                        if par[0] < 273.15:
-                            par[0] = 273.15
-                        elif par[0] > Tc:
-                            par[0] = Tc
+                    # The residual decreases with P up to the solution. x < 0
+                    # is only possible above it, so keep it negative there
+                    def funcion(P):
+                        x, ds = saturation(P)
+                        return x if x < 0 else ds
 
-                        Po = _PSat_T(par[0])
-                        liquid = _Region1(par[0], Po)
-                        vapor = _Region2(par[0], Po)
-                        hl = liquid["h"]
-                        sl = liquid["s"]
-                        hv = vapor["h"]
-                        sv = vapor["s"]
-                        return (hv * par[1] + hl * (1 - par[1]) - h,
-                                sv * par[1] + sl * (1 - par[1]) - s)
+                    # Bracket with the full range of the saturation line
+                    if funcion(Pmin) <= 0:
+                        P = Pmin
+                    elif funcion(Pc) >= 0:
+                        P = Pc
+                    else:
+                        # Saturated liquid may need more than the default 100
+                        P = brentq(funcion, Pmin, Pc, xtol=1e-14, maxiter=1000)
+                    T = _TSat_P(P)
+                    x = saturation(P)[0]
 
-                    T, x = fsolve(funcion, [To, 0.5])
-                    P = _PSat_T(T)
+                    # Snap to the saturation lines
+                    if x < 1e-9:
+                        x = 0
+                    elif x > 1 - 1e-9:
+                        x = 1
 
-                    if Pt <= P < Pc and 0 < x < 1:
+                    if 0 < x < 1:
                         propiedades = _Region4(P, x)
-                    elif Pt <= P <= Ps_623 and x == 0:
+                    elif T > 623.15:
+                        rho = 1. / _Backward3_sat_v_P(P, T, x)
+                        propiedades = _Region3(rho, T)
+                    elif x == 0:
                         propiedades = _Region1(T, P)
+                    else:
+                        propiedades = _Region2(T, P)
+                    propiedades["x"] = x
+
+                    # Error of the state in h and s, both in kJ/kg
+                    def error(prop):
+                        return max(abs(prop["h"] - h),
+                                   prop["T"] * abs(prop["s"] - s))
+
+                    # The region boundaries are approximate, so above 623.15 K
+                    # a single phase state can get here. The saturation
+                    # properties have small jumps, so x may not be exactly 0, 1
+                    if T > 623.15 and error(propiedades) > 1e-6 \
+                            and (x < 0.01 or x > 0.99 or P == Pc):
+                        def funcion3(par):
+                            prop = _Region3(par[0], par[1])
+                            return prop["h"] - h, prop["s"] - s
+
+                        rho = 1. / propiedades["v"]
+                        rho, T = fsolve(funcion3, [rho, T])
+                        region3 = _Region3(rho, T)
+                        if T < Tc:
+                            region3["x"] = int(round(x))
+                        if error(region3) < error(propiedades):
+                            propiedades = region3
+
+                    # The highest jump of the saturation properties is 0.0135
+                    if not error(propiedades) <= 0.02:
+                        raise NotImplementedError("Incoming out of bound")
             elif region == 5:
                 def funcion(par):
                     return (_Region5(par[0], par[1])["h"] - h,

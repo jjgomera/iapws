@@ -941,6 +941,55 @@ class Test(unittest.TestCase):
             self.assertEqual(fluid.region, region)
             self.assertAlmostEqual(fluid.kappas/kappas, 1, places=10)
 
+    def test_IAPWS97_hs_saturation(self):
+        """Saturated and two-phase states must be recovered from h, s input"""
+        for T in (280, 345.3, 450, 550, 620, 624, 640, 645):
+            for x in (0, 0.01, 0.3, 0.7, 0.99, 1):
+                sat = IAPWS97(T=T, x=x)
+                f_hs = IAPWS97(h=sat.h, s=sat.s)
+                self.assertAlmostEqual(f_hs.T, T, places=5)
+                self.assertAlmostEqual(f_hs.P, sat.P, places=6)
+                self.assertAlmostEqual(f_hs.h, sat.h, places=5)
+                self.assertAlmostEqual(f_hs.s, sat.s, places=7)
+                if T <= 623.15:
+                    self.assertAlmostEqual(f_hs.x, x, places=7)
+
+    def test_IAPWS97_hs_near_critical(self):
+        """h, s input must be recovered up to the critical point"""
+        for T in (646.5, 647, 647.09, 647.095, 647.0955):
+            sat = IAPWS97(T=T, x=0.5)
+            f_hs = IAPWS97(h=sat.h, s=sat.s)
+            self.assertEqual(f_hs.region, 4)
+            self.assertAlmostEqual(f_hs.T, T, places=7)
+            self.assertAlmostEqual(f_hs.x, 0.5, places=6)
+            self.assertAlmostEqual(f_hs.h, sat.h, places=7)
+            self.assertAlmostEqual(f_hs.s, sat.s, places=9)
+
+        # Saturated states out of the two-phase region given by the backward
+        # equations, x can't be clipped to [0, 1]
+        for P, x in ((21.045, 0), (21.48, 0), (21.95, 0), (22.02, 1),
+                     (22.043, 1)):
+            sat = IAPWS97(P=P, x=x)
+            f_hs = IAPWS97(h=sat.h, s=sat.s)
+            self.assertEqual(f_hs.x, x)
+            self.assertAlmostEqual(f_hs.T, sat.T, places=5)
+            self.assertAlmostEqual(f_hs.P, P, places=5)
+            self.assertAlmostEqual(f_hs.h, sat.h, places=5)
+            self.assertAlmostEqual(f_hs.s, sat.s, places=8)
+
+        # State in the jump of the saturation properties at 21.9316 MPa
+        low = IAPWS97(P=21.9316 - 1e-8, x=0.1)
+        f_hs = IAPWS97(h=low.h, s=low.s - 1e-5)
+        self.assertAlmostEqual(f_hs.P, 21.9316, places=5)
+        self.assertEqual(f_hs.region, 4)
+        self.assertAlmostEqual(f_hs.h, low.h, places=5)
+        self.assertAlmostEqual(f_hs.s, low.s, places=4)
+
+        # Slow convergence at the saturated liquid line
+        sat = IAPWS97(T=284.15, x=0)
+        f_hs = IAPWS97(h=sat.h, s=sat.s)
+        self.assertAlmostEqual(f_hs.T, 284.15, places=6)
+
     def test_IAPWS97_custom(self):
         """Cycle input parameter from selected point for IAPWS97"""
         # Region 1
