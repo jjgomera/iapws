@@ -977,6 +977,21 @@ class Test(unittest.TestCase):
         self._check_derivative(
             lambda T, P: SeaWater(T=T, P=P, S=0.03), 320, 50)
 
+    def test_SeaWater_cv_ks(self):
+        """cv and ks against IAPWS95 without salt and the speed of sound"""
+        for T, P in ((300, 1), (320, 50)):
+            fluid = SeaWater(T=T, P=P, S=0)
+            water = IAPWS95(T=T, P=P)
+            self.assertAlmostEqual(fluid.cv, water.cv, places=8)
+            self.assertAlmostEqual(fluid.ks/water.ks, 1, places=8)
+
+            # ks = v/w², with P in MPa
+            fluid = SeaWater(T=T, P=P, S=0.03)
+            self.assertAlmostEqual(
+                fluid.ks*fluid.w**2/fluid.v/1e6, 1, places=8)
+            self.assertAlmostEqual(
+                fluid.cv, fluid.derivative("u", "T", "v"), places=8)
+
     def test_HumidAir_derivative(self):
         """All partial derivatives in HumidAir"""
         self._check_derivative(

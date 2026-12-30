@@ -243,7 +243,7 @@ class SeaWater(object):
         self.v = prop["gp"]
         self.s = -prop["gt"]
         self.cp = -T*prop["gtt"]
-        self.cv = T*(prop["gtp"]**2/prop["gpp"]-prop["gtt"])
+        self.cv = T*(prop["gtp"]**2*1000/prop["gpp"]-prop["gtt"])
         self.h = prop["g"]-T*prop["gt"]
         self.u = prop["g"]-T*prop["gt"]-P*1000*prop["gp"]
         self.a = prop["g"]-P*1000*prop["gp"]
@@ -251,8 +251,8 @@ class SeaWater(object):
         self.betas = -prop["gtp"]/prop["gtt"]
         self.xkappa = -prop["gpp"]/prop["gp"]
         self.kappa = self.xkappa
-        self.ks = (prop["gtp"]**2-prop["gtt"]*prop["gpp"])/prop["gp"] / \
-            prop["gtt"]
+        self.ks = (prop["gtp"]**2*1000-prop["gtt"]*prop["gpp"]) / \
+            prop["gp"]/prop["gtt"]
         self.w = prop["gp"]*(prop["gtt"]*1000/(
             prop["gtp"]**2 - prop["gtt"]*1000*prop["gpp"]*1e-6))**0.5
 
