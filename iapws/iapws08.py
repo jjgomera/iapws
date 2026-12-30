@@ -103,6 +103,8 @@ class SeaWater(object):
         Isentropic temperature-pressure coefficient, [K/MPa]
     xkappa : float
         Isothermal compressibility, [1/MPa]
+    kappa : float
+        Isothermal compressibility, same value as xkappa, [1/MPa]
     ks : float
         Isentropic compressibility, [1/MPa]
     w : float
@@ -187,6 +189,7 @@ class SeaWater(object):
     alfav = None
     betas = None
     xkappa = None
+    kappa = None
     ks = None
     w = None
     k = None
@@ -247,6 +250,7 @@ class SeaWater(object):
         self.alfav = prop["gtp"]/prop["gp"]
         self.betas = -prop["gtp"]/prop["gtt"]
         self.xkappa = -prop["gpp"]/prop["gp"]
+        self.kappa = self.xkappa
         self.ks = (prop["gtp"]**2-prop["gtt"]*prop["gpp"])/prop["gp"] / \
             prop["gtt"]
         self.w = prop["gp"]*(prop["gtt"]*1000/(
@@ -279,6 +283,7 @@ class SeaWater(object):
         """
         Wrapper derivative for custom derived properties
         where x, y, z can be: P, T, v, u, h, s, g, a
+        Pressure is in kPa in the returned value
         """
         return deriv_G(self, z, x, y, self)
 

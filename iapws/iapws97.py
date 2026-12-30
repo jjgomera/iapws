@@ -3926,10 +3926,10 @@ class IAPWS97(_fase):
         fase.joule = self.derivative("T", "P", "h", fase) * 1e3
         fase.deltat = self.derivative("h", "P", "T", fase) * 1e3
         fase.gamma = -fase.v/self.P \
-            * self.derivative("P", "v", "T", fase)*fase.cp_cv
+            * self.derivative("P", "v", "T", fase)*fase.cp_cv*1e-3
 
         fase.alfap = fase.alfav / self.P / fase.kappa
-        fase.betap = -1 / self.P * self.derivative("P", "v", "T", fase)
+        fase.betap = -1 / self.P * self.derivative("P", "v", "T", fase) * 1e-3
 
         fase.fi = exp((fase.g - self.g0) / R / self.T)
         fase.f = self.P * fase.fi
@@ -3937,7 +3937,7 @@ class IAPWS97(_fase):
         fase.mu = _Viscosity(fase.rho, self.T)
         # Use industrial formulation for critical enhancement in thermal
         # conductivity calculation
-        fase.drhodP_T = self.derivative("rho", "P", "T", fase)
+        fase.drhodP_T = self.derivative("rho", "P", "T", fase) * 1e3
         fase.k = _ThCond(fase.rho, self.T, fase)
 
         fase.nu = fase.mu / fase.rho
@@ -3956,6 +3956,7 @@ class IAPWS97(_fase):
         """
         Wrapper derivative for custom derived properties
         where x, y, z can be: P, T, v, u, h, s, g, a
+        Pressure is in kPa in the returned value
         """
         return deriv_G(self, z, x, y, fase)
 
