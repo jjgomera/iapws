@@ -286,6 +286,10 @@ def deriv_G(state, z, x, y, fase):
         * g: Gibbs free energy
         * a: Helmholtz free energy
 
+    state.P is in MPa and fase.kappa in 1/MPa, but in the returned derivative
+    the pressure is in kPa, consistent with energies in kJ/kg and volume in
+    m³/kg. This is the same convention as in :func:`deriv_H`.
+
     Returns
     -------
     deriv : float
@@ -311,10 +315,10 @@ def deriv_G(state, z, x, y, fase):
         dPdx = 0.0
         dTdx = 1.0
     elif x == "v":
-        dPdx = -fase.v*fase.kappa
+        dPdx = -fase.v*fase.kappa/1000.0
         dTdx = fase.v*fase.alfav
     elif x == "u":
-        dPdx = fase.v*(state.P*1000.0*fase.kappa-state.T*fase.alfav)
+        dPdx = fase.v*(state.P*fase.kappa-state.T*fase.alfav)
         dTdx = fase.cp-state.P*1000.0*fase.v*fase.alfav
     elif x == "h":
         dPdx = fase.v*(1.0-state.T*fase.alfav)
@@ -326,7 +330,7 @@ def deriv_G(state, z, x, y, fase):
         dPdx = fase.v
         dTdx = -fase.s
     elif x == "a":
-        dPdx = state.P*1000.0*fase.v*fase.kappa
+        dPdx = state.P*fase.v*fase.kappa
         dTdx = -state.P * 1000.0 * fase.v * fase.alfav - fase.s
     else:
         raise ValueError("x must be one of P, T, v, u, h, s, g, a")
@@ -338,10 +342,10 @@ def deriv_G(state, z, x, y, fase):
         dPdy = 0.0
         dTdy = 1.0
     elif y == "v":
-        dPdy = -fase.v*fase.kappa
+        dPdy = -fase.v*fase.kappa/1000.0
         dTdy = fase.v*fase.alfav
     elif y == "u":
-        dPdy = fase.v*(state.P*1000.0*fase.kappa-state.T*fase.alfav)
+        dPdy = fase.v*(state.P*fase.kappa-state.T*fase.alfav)
         dTdy = fase.cp-state.P*1000.0*fase.v*fase.alfav
     elif y == "h":
         dPdy = fase.v*(1.0-state.T*fase.alfav)
@@ -353,7 +357,7 @@ def deriv_G(state, z, x, y, fase):
         dPdy = fase.v
         dTdy = -fase.s
     elif y == "a":
-        dPdy = state.P*1000.0*fase.v*fase.kappa
+        dPdy = state.P*fase.v*fase.kappa
         dTdy = -state.P * 1000.0 * fase.v * fase.alfav - fase.s
     else:
         raise ValueError("y must be one of P, T, v, u, h, s, g, a")
@@ -365,10 +369,10 @@ def deriv_G(state, z, x, y, fase):
         dPdz = 0.0
         dTdz = 1.0
     elif z == "v":
-        dPdz = -fase.v*fase.kappa
+        dPdz = -fase.v*fase.kappa/1000.0
         dTdz = fase.v*fase.alfav
     elif z == "u":
-        dPdz = fase.v*(state.P*1000.0*fase.kappa-state.T*fase.alfav)
+        dPdz = fase.v*(state.P*fase.kappa-state.T*fase.alfav)
         dTdz = fase.cp-state.P*1000.0*fase.v*fase.alfav
     elif z == "h":
         dPdz = fase.v*(1.0-state.T*fase.alfav)
@@ -380,7 +384,7 @@ def deriv_G(state, z, x, y, fase):
         dPdz = fase.v
         dTdz = -fase.s
     elif z == "a":
-        dPdz = state.P*1000.0*fase.v*fase.kappa
+        dPdz = state.P*fase.v*fase.kappa
         dTdz = -state.P * 1000.0 * fase.v * fase.alfav - fase.s
     else:
         raise ValueError("z must be one of P, T, v, u, h, s, g, a")

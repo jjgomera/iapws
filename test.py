@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Test IAPWS mopdule."""
 
+from itertools import permutations
 from math import log
 import sys
 import unittest
@@ -913,6 +914,88 @@ class Test(unittest.TestCase):
         self.assertEqual(round(fluid["s"], 8), 8.53640523)
         self.assertEqual(round(fluid["cp"], 8), 2.88569882)
         self.assertEqual(round(fluid["w"], 5), 1067.36948)
+
+    def _check_derivative(self, state, T, P):
+        """Compare derivative() with central differences of the properties"""
+        def props(T, P):
+            st = state(T, P)
+            return {"P": st.P*1000, "T": st.T, "v": st.v, "rho": st.rho,
+                    "u": st.u, "h": st.h, "s": st.s, "g": st.g,
+                    "a": st.u-st.T*st.s}
+
+        def diff(up, down, step):
+            return dict((k, (up[k]-down[k])/step) for k in up)
+
+        # Pressure in kPa, consistent with energy in kJ/kg and volume in m³/kg
+        dT, dP = 0.01, 1e-4*P
+        dt = diff(props(T+dT, P), props(T-dT, P), 2*dT)
+        dp = diff(props(T, P+dP), props(T, P-dP), 2*dP*1000)
+
+        st = state(T, P)
+        args = (st, ) if isinstance(st, IAPWS97) else ()
+        for z, x, y in permutations(dt, 3):
+            # deriv_G doesn't accept rho as constant variable, and v and rho
+            # aren't independent
+            if y == "rho" or ("rho" in (z, x) and "v" in (z, x, y)):
+                continue
+            num = dt[z]*dp[y]-dp[z]*dt[y]
+            den = dt[x]*dp[y]-dp[x]*dt[y]
+            # Skip x and y nearly dependent, difference quotient unreliable
+            if abs(den) < 0.01*(abs(dt[x]*dp[y])+abs(dp[x]*dt[y])):
+                continue
+            self.assertAlmostEqual(
+                st.derivative(z, x, y, *args)*den/num, 1, places=4,
+                msg="d%s/d%s|%s, T=%g, P=%g" % (z, x, y, T, P))
+
+    def test_IAPWS97_derivative(self):
+        """All partial derivatives in each single-phase IF97 region"""
+        for T, P, region in ((300, 3, 1), (700, 1, 2),
+                             (650, 25, 3), (1500, 0.5, 5)):
+            st = IAPWS97(T=T, P=P)
+            self.assertEqual(st.region, region)
+            self._check_derivative(lambda T, P: IAPWS97(T=T, P=P), T, P)
+
+            # Independent formulation, derivatives from Helmholtz energy
+            ref = IAPWS95(T=T, P=P)
+            for z, x, y in permutations("PTvuhsa", 3):
+                ratio = st.derivative(z, x, y, st)/ref.derivative(z, x, y, ref)
+                self.assertAlmostEqual(
+                    ratio, 1, places=1,
+                    msg="d%s/d%s|%s, T=%g, P=%g" % (z, x, y, T, P))
+
+    def test_IAPWS97_compressibility_properties(self):
+        """gamma, betap and drhodP_T follow from kappa, in 1/MPa"""
+        for T, P in ((300, 3), (700, 1), (650, 25), (1500, 0.5)):
+            st = IAPWS97(T=T, P=P)
+            self.assertAlmostEqual(st.gamma*P*st.kappas, 1, places=10)
+            self.assertAlmostEqual(st.betap*P*st.v*st.kappa, 1, places=10)
+            self.assertAlmostEqual(
+                st.drhodP_T/st.rho/st.kappa, 1, places=10)
+
+    def test_SeaWater_derivative(self):
+        """All partial derivatives in SeaWater"""
+        self._check_derivative(
+            lambda T, P: SeaWater(T=T, P=P, S=0.03), 320, 50)
+
+    def test_SeaWater_cv_ks(self):
+        """cv and ks against IAPWS95 without salt and the speed of sound"""
+        for T, P in ((300, 1), (320, 50)):
+            fluid = SeaWater(T=T, P=P, S=0)
+            water = IAPWS95(T=T, P=P)
+            self.assertAlmostEqual(fluid.cv, water.cv, places=8)
+            self.assertAlmostEqual(fluid.ks/water.ks, 1, places=8)
+
+            # ks = v/w², with P in MPa
+            fluid = SeaWater(T=T, P=P, S=0.03)
+            self.assertAlmostEqual(
+                fluid.ks*fluid.w**2/fluid.v/1e6, 1, places=8)
+            self.assertAlmostEqual(
+                fluid.cv, fluid.derivative("u", "T", "v"), places=8)
+
+    def test_HumidAir_derivative(self):
+        """All partial derivatives in HumidAir"""
+        self._check_derivative(
+            lambda T, P: HumidAir(T=T, P=P, W=0.01), 320, 0.2)
 
     def test_IAPWS97_pressure_derivative_units(self):
         """Joule-Thomson properties use the documented per-MPa units."""

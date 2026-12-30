@@ -572,6 +572,7 @@ class HumidAir(object):
         * alfav: Isobaric cubic expansion coefficient, [1/K]
         * betas: Isoentropic temperature-pressure coefficient, [-]
         * xkappa: Isothermal Expansion Coefficient, [-]
+        * kappa: Isothermal compressibility, same value as xkappa, [1/MPa]
         * ks: Adiabatic Compressibility, [1/MPa]
 
         * A: Mass fraction of dry air in humid air, [kg/kg]
@@ -614,6 +615,7 @@ class HumidAir(object):
     alfav = None
     betas = None
     xkappa = None
+    kappa = None
     ks= None
     w = None
 
@@ -724,6 +726,7 @@ class HumidAir(object):
         self.alfav = prop["alfav"]
         self.betas = prop["betas"]
         self.xkappa = prop["xkappa"]
+        self.kappa = self.xkappa
         self.ks = prop["ks"]
         self.w = prop["w"]
 
@@ -756,6 +759,7 @@ class HumidAir(object):
         """
         Wrapper derivative for custom derived properties
         where x, y, z can be: P, T, v, rho, u, h, s, g, a
+        Pressure is in kPa in the returned value
         """
         return deriv_G(self, z, x, y, self)
 
